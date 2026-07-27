@@ -7,6 +7,13 @@ stdlib-only, provider-neutral, nothing hardcoded. slinkd is MCP-/HTTP-compatible
 infrastructure — the client that drives these tools (Claude Code, Codex, Hermes,
 a plain shell) is irrelevant to the bus.
 
+## Field guide
+
+New here? The **[ecosystem field guide](./GUIDE.md)** explains how mycelium, slinkd,
+and slinkd-tools fit together — the mental model, each piece, the session lifecycle,
+and six composition patterns from a solo hub to isolated trust domains. There's also
+a **[visual version](https://claude.ai/code/artifact/1ab0dd0e-d11b-406e-90f0-6264a9ff4747)**.
+
 ## What's here
 
 ```
@@ -20,7 +27,7 @@ adapters/claude-code/           SessionStart/SessionEnd hooks (the reference
 
 ## Why sessions
 
-slinkd identity is **per-call** — the agent id (`beepboop`) travels in the
+slinkd identity is **per-call** — the agent id (`atlas`) travels in the
 request body, not the connection. That gives you *which agent*, but on a mesh
 with the same agent running from several machines/OSes at once you can't tell
 *which window* did a thing. A **session** is a sub-dimension of the agent: same
@@ -48,7 +55,7 @@ hook environment. See `skills/session-bootstrap/SKILL.md` for the full flow.
 ```sh
 export SLINKD_HOST=http://your-bus:8080
 export SLINKD_API_KEY=...        # keep out of the repo
-export SLINKD_AGENT=beepboop
+export SLINKD_AGENT=atlas
 
 cli/slinkd-session register --client cli   # -> prints session id
 cli/slinkd-session who                      # who's live across the bus
