@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""slinkd-session — register and track a client session on a slinkd bus.
+
+A session is an ephemeral run of an agent on a specific machine. It is a
+sub-dimension of agent identity: the agent (e.g. "beepboop") stays the durable
+identity; the session pins the individual window so cross-OS / cross-machine
+work on the same bus is attributable to who did it and from where.
+
+Config comes entirely from the environment — nothing is hardcoded:
+  SLINKD_HOST     base URL of the slinkd HTTP API, e.g. http://host:8080  (required)
+  SLINKD_API_KEY  bearer key for the bus                                  (required)
+  SLINKD_AGENT    durable agent identity, e.g. beepboop        (default: hostname)
+
+stdlib only. Works with any slinkd bus; the client that drives it (Claude Code,
+Codex, Hermes, a shell) is irrelevant to slinkd.
+"""
+import argparse
+import json
+import os
+import platform
+import sys
+import urllib.error
+import urllib.request
+
+
+def _env(name, default=None, required=False):
+    v = os.environ.get(name, default)
+    if required and not v:
+        sys.exit(f"slinkd-session: {name} is required (set it in the environment)")
+    return v
+
+
+def _request(method, path, body=None):
+    host = _env("SLINKD_HOST", required=True).rstrip("/")
+    key = _env("SLINKD_API_KEY", required=True)
+    url = host + path
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(url, data=data, method=method)
+    req.add_header("Authorization", f"Bearer {key}")
+    if data is not None:
+        req.add_header("Content-Type", "application/json")
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            raw = resp.read().decode()
+            return resp.status, (json.loads(raw) if raw.strip() else None)
+    except urllib.error.HTTPError as e:
+        return e.code, e.read().decode()
+    except urllib.error.URLError as e:
+        sys.exit(f"slinkd-session: cannot reach {url}: {e.reason}")
+
+
+def _gen_id():
+    import uuid
+    return uuid.uuid4().hex[:12]
+
+
+def cmd_register(a):
+    # Prefer an explicit id, then the client's own session id (Claude Code sets
+    # CLAUDE_SESSION_ID), then a fresh one. Re-registering the same id resumes
+    # the session server-side (reopens it, preserves its original start time).
+    session_id = a.session or os.environ.get("CLAUDE_SESSION_ID") or _gen_id()
+    body = {
+        "session_id": session_id,
+        "agent_id": a.agent or _env("SLINKD_AGENT", default=platform.node()),
+        "host": a.host or platform.node(),
+        "os": a.os or platform.system().lower(),
+        "client": a.client or "cli",
+    }
+    status, resp = _request("POST", "/sessions", body)
+    if status not in (200, 201):
+        sys.exit(f"slinkd-session: register failed [{status}]: {resp}")
+    print(session_id)  # so callers can heartbeat/end it later
+
+
+def cmd_heartbeat(a):
+    status, resp = _request("POST", f"/sessions/{a.session}/heartbeat")
+    if status != 200:
+        sys.exit(f"slinkd-session: heartbeat failed [{status}]: {resp}")
+
+
+def cmd_end(a):
+    status, resp = _request("POST", f"/sessions/{a.session}/end")
+    if status != 200:
+        sys.exit(f"slinkd-session: end failed [{status}]: {resp}")
+
+
+def cmd_who(a):
+    path = "/sessions?live=1"
+    if a.agent:
+        path += f"&agent={a.agent}"
+    status, resp = _request("GET", path)
+    if status != 200:
+        sys.exit(f"slinkd-session: who failed [{status}]: {resp}")
+    rows = resp or []
+    if a.json:
+        print(json.dumps(rows, indent=2))
+        return
+    if not rows:
+        print("(no live sessions)")
+        return
+    for s in rows:
+        print(f"{s['agent_id']:<16} {s['host']:<16} {s.get('os',''):<8} "
+              f"{s.get('client',''):<12} {s['session_id']}")
+
+
+def main():
+    p = argparse.ArgumentParser(
+        prog="slinkd-session",
+        description="register/track a client session on a slinkd bus")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    r = sub.add_parser("register", help="register (or resume) a session")
+    for f in ("session", "agent", "host", "os", "client"):
+        r.add_argument(f"--{f}")
+    r.set_defaults(fn=cmd_register)
+
+    h = sub.add_parser("heartbeat", help="bump last_seen")
+    h.add_argument("--session", required=True)
+    h.set_defaults(fn=cmd_heartbeat)
+
+    e = sub.add_parser("end", help="mark the session ended")
+    e.add_argument("--session", required=True)
+    e.set_defaults(fn=cmd_end)
+
+    w = sub.add_parser("who", help="list live sessions across the bus")
+    w.add_argument("--agent")
+    w.add_argument("--json", action="store_true")
+    w.set_defaults(fn=cmd_who)
+
+    a = p.parse_args()
+    a.fn(a)
+
+
+if __name__ == "__main__":
+    main()

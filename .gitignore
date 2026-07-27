@@ -1,0 +1,11 @@
+# secrets never belong in the repo — config is environment-only
+.env
+*.env
+secrets.*
+credentials.*
+*.key
+*.pem
+
+# python
+__pycache__/
+*.pyc

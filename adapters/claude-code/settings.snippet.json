@@ -1,0 +1,19 @@
+{
+  "_comment": "Merge this into .claude/settings.json (project) or ~/.claude/settings.json (user). Replace /ABS/PATH/TO with the real slinkd-tools location. SLINKD_HOST / SLINKD_API_KEY / SLINKD_AGENT must be exported in the environment the hooks run in (shell profile, or the settings.json `env` block).",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          { "type": "command", "command": "/ABS/PATH/TO/slinkd-tools/adapters/claude-code/session_start.sh" }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          { "type": "command", "command": "/ABS/PATH/TO/slinkd-tools/adapters/claude-code/session_end.sh" }
+        ]
+      }
+    ]
+  }
+}
