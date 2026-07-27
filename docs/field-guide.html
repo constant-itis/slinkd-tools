@@ -1,0 +1,515 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The slinkd + mycelium ecosystem — a field guide</title>
+<meta name="description" content="A field guide to the slinkd + mycelium agent ecosystem: the memory, coordination, and identity primitives and how to compose them.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8D%84%3C/text%3E%3C/svg%3E">
+</head>
+<body>
+<style>
+  :root{
+    --loam:#0F1512; --loam-2:#0A0E0C; --surface:#17201B; --surface-2:#1E2822;
+    --border:#2A352E; --border-soft:#212a24;
+    --text:#CFD6D0; --muted:#8A958E; --faint:#67726B;
+    --amber:#E3A94E; --amber-dim:rgba(227,169,78,.14);
+    --teal:#5CC9AC; --teal-dim:rgba(92,201,172,.13);
+    --serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;
+    --sans:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    --mono:ui-monospace,"SF Mono","JetBrains Mono",Menlo,Consolas,monospace;
+    --measure:66ch;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--loam);color:var(--text);font-family:var(--sans);
+    font-size:17px;line-height:1.65;-webkit-font-smoothing:antialiased;
+    text-rendering:optimizeLegibility;overflow-x:hidden}
+  a{color:var(--teal);text-underline-offset:3px;text-decoration-thickness:1px}
+  a:focus-visible,button:focus-visible{outline:2px solid var(--amber);outline-offset:3px;border-radius:2px}
+  code,kbd,.mono{font-family:var(--mono)}
+  h1,h2,h3{font-family:var(--serif);font-weight:600;text-wrap:balance;letter-spacing:-.01em;line-height:1.15}
+  .wrap{max-width:1080px;margin:0 auto;padding:0 24px}
+  .prose{max-width:var(--measure)}
+  .eyebrow{font-family:var(--mono);font-size:.72rem;letter-spacing:.18em;text-transform:uppercase;
+    color:var(--amber);font-weight:500}
+
+  /* ---------- hero ---------- */
+  .hero{position:relative;overflow:hidden;border-bottom:1px solid var(--border)}
+  .hero canvas{position:absolute;inset:0;width:100%;height:100%;display:block;opacity:.55}
+  .hero-veil{position:absolute;inset:0;background:
+    radial-gradient(120% 90% at 78% 8%, transparent 0%, var(--loam) 72%),
+    linear-gradient(180deg, rgba(10,14,12,.2), var(--loam) 96%)}
+  .hero-inner{position:relative;padding:112px 0 76px}
+  .hero .kicker{display:inline-flex;align-items:center;gap:10px;font-family:var(--mono);font-size:.72rem;
+    letter-spacing:.2em;text-transform:uppercase;color:var(--muted);
+    border:1px solid var(--border);border-radius:999px;padding:6px 14px;background:rgba(23,32,27,.6)}
+  .hero .kicker .dot{width:7px;height:7px;border-radius:50%;background:var(--teal);
+    box-shadow:0 0 0 3px var(--teal-dim)}
+  .hero h1{font-size:clamp(2.5rem,6vw,4.25rem);margin:26px 0 0;line-height:1.04}
+  .hero h1 .a{color:var(--amber)} .hero h1 .b{color:var(--teal)}
+  .hero .lede{max-width:60ch;font-size:1.24rem;color:var(--text);margin:24px 0 0}
+  .hero .lede b{color:#fff;font-weight:600}
+  .hero .sub{max-width:62ch;color:var(--muted);margin:16px 0 0;font-size:1.02rem}
+
+  /* ---------- section scaffolding ---------- */
+  section{padding:76px 0;border-bottom:1px solid var(--border-soft)}
+  .sec-head{margin-bottom:40px}
+  .sec-head h2{font-size:clamp(1.7rem,3.4vw,2.4rem);margin:12px 0 0}
+  .sec-head p{color:var(--muted);max-width:60ch;margin:14px 0 0}
+
+  /* ---------- substrate strata (mental model) ---------- */
+  .strata{display:flex;flex-direction:column;gap:14px}
+  .stratum{border:1px solid var(--border);border-radius:14px;background:var(--surface);
+    padding:20px 22px;position:relative;overflow:hidden}
+  .stratum::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--edge,var(--border))}
+  .stratum .lyr{font-family:var(--mono);font-size:.7rem;letter-spacing:.16em;text-transform:uppercase;color:var(--faint)}
+  .stratum h3{font-size:1.18rem;margin:6px 0 4px}
+  .stratum p{margin:0;color:var(--muted);font-size:.96rem;max-width:70ch}
+  .stratum.two{background:transparent;border:none;padding:0}
+  .stratum.two .cols{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .stratum.two .cell{border:1px solid var(--border);border-radius:14px;background:var(--surface);padding:20px 22px;position:relative;overflow:hidden}
+  .stratum.two .cell::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--edge)}
+  .trust-note{margin-top:6px;border:1px dashed var(--border);border-radius:14px;padding:16px 22px;
+    color:var(--muted);font-size:.92rem;background:repeating-linear-gradient(135deg,transparent,transparent 9px,rgba(92,201,172,.03) 9px,rgba(92,201,172,.03) 18px)}
+  .trust-note b{color:var(--teal);font-weight:600}
+
+  /* ---------- specimen list (pieces) ---------- */
+  .specimens{display:flex;flex-direction:column;gap:0}
+  .specimen{display:grid;grid-template-columns:minmax(200px,260px) 1fr;gap:36px;
+    padding:34px 0;border-top:1px solid var(--border-soft)}
+  .specimen:first-child{border-top:none}
+  .specimen .id .name{font-family:var(--serif);font-size:1.5rem;color:var(--text);margin:0}
+  .specimen .id .prim{font-family:var(--mono);font-size:.82rem;color:var(--amber);margin-top:10px;
+    display:inline-block;background:var(--amber-dim);border:1px solid rgba(227,169,78,.28);
+    padding:4px 9px;border-radius:6px;line-height:1.5}
+  .specimen .id .role{font-family:var(--mono);font-size:.7rem;letter-spacing:.14em;text-transform:uppercase;
+    color:var(--faint);margin-top:14px}
+  .specimen .body p{margin:0 0 12px}
+  .specimen .body .why{color:var(--muted);font-size:.96rem;border-left:2px solid var(--teal);
+    padding-left:16px;margin-top:16px}
+  .specimen .body .why b{color:var(--teal);font-weight:600}
+  .specimen .body p b{color:#fff;font-weight:600}
+
+  /* ---------- lifecycle ---------- */
+  .flow{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+  .step{border:1px solid var(--border);border-radius:14px;background:var(--surface);padding:20px;position:relative}
+  .step .ph{font-family:var(--mono);font-size:.72rem;letter-spacing:.16em;text-transform:uppercase;color:var(--teal)}
+  .step h3{font-size:1.1rem;margin:8px 0 12px}
+  .step ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:9px}
+  .step li{font-size:.9rem;color:var(--muted);padding-left:16px;position:relative;line-height:1.45}
+  .step li::before{content:"";position:absolute;left:0;top:.62em;width:5px;height:5px;border-radius:50%;background:var(--amber)}
+  .step.resume{border-color:rgba(92,201,172,.4)}
+  .step.resume .ph{color:var(--amber)}
+
+  /* ---------- patterns ladder ---------- */
+  .ladder{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}
+  .rung{border:1px solid var(--border);border-radius:16px;background:var(--surface);padding:26px 26px 24px;
+    display:flex;flex-direction:column;gap:14px;transition:border-color .2s,transform .2s}
+  .rung:hover{border-color:rgba(227,169,78,.45);transform:translateY(-2px)}
+  .rung .top{display:flex;align-items:baseline;gap:14px}
+  .rung .num{font-family:var(--mono);font-size:.8rem;color:var(--amber);font-variant-numeric:tabular-nums;
+    border:1px solid rgba(227,169,78,.3);border-radius:6px;padding:2px 8px;flex:none}
+  .rung h3{font-size:1.22rem;margin:0}
+  .rung dl{margin:0;display:flex;flex-direction:column;gap:11px}
+  .rung dt{font-family:var(--mono);font-size:.66rem;letter-spacing:.16em;text-transform:uppercase;color:var(--faint);margin-bottom:3px}
+  .rung dd{margin:0;font-size:.93rem;color:var(--muted);line-height:1.5}
+  .rung dd b{color:var(--text);font-weight:600}
+  .rung .wire dt{color:var(--teal)}
+
+  /* ---------- getting started / repos ---------- */
+  .start p{max-width:var(--measure);color:var(--muted)}
+  .start p b{color:var(--text);font-weight:600}
+  .repos{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:34px}
+  .repo{border:1px solid var(--border);border-radius:14px;background:var(--surface);padding:22px;display:block;
+    text-decoration:none;color:inherit;transition:border-color .2s,background .2s}
+  .repo:hover{border-color:var(--teal);background:var(--surface-2)}
+  .repo .rn{font-family:var(--serif);font-size:1.2rem;color:var(--text)}
+  .repo .rp{font-family:var(--mono);font-size:.78rem;color:var(--teal);margin-top:8px;word-break:break-all}
+  .repo .rd{color:var(--muted);font-size:.9rem;margin-top:12px}
+
+  footer{padding:48px 0 64px;color:var(--faint);font-size:.86rem}
+  footer .mono{color:var(--muted)}
+
+  @media (max-width:820px){
+    body{font-size:16px}
+    .stratum.two .cols{grid-template-columns:1fr}
+    .specimen{grid-template-columns:1fr;gap:14px}
+    .flow{grid-template-columns:1fr 1fr}
+    .ladder{grid-template-columns:1fr}
+    .repos{grid-template-columns:1fr}
+    .hero-inner{padding:88px 0 60px}
+  }
+  @media (max-width:520px){ .flow{grid-template-columns:1fr} }
+  @media (prefers-reduced-motion:reduce){ .rung{transition:none} }
+</style>
+
+<header class="hero">
+  <canvas id="net" aria-hidden="true"></canvas>
+  <div class="hero-veil"></div>
+  <div class="wrap hero-inner">
+    <span class="kicker"><span class="dot"></span> field guide · provider-neutral · MCP + HTTP</span>
+    <h1>The <span class="a">slinkd</span> + <span class="b">mycelium</span> ecosystem</h1>
+    <p class="lede">Small, composable primitives for running one or many AI agents across machines:
+      <b>memory that persists</b>, <b>coordination that's auditable</b>, and <b>identity that survives restarts</b>.</p>
+    <p class="sub">Nothing here is a framework you adopt wholesale. They're independent tools that compose.
+      This guide explains what each piece does, then wires them together for progressively bigger use cases.</p>
+  </div>
+</header>
+
+<main>
+  <!-- MENTAL MODEL -->
+  <section id="model">
+    <div class="wrap">
+      <div class="sec-head">
+        <span class="eyebrow">The mental model</span>
+        <h2>An agent is a workspace, not a process</h2>
+        <p>It boots, becomes itself by reading its rules and its memory, does work, records what it
+          learned, and dies. The next boot picks up where the last left off. Four layers make that
+          possible — read them as strata, from identity at the surface down to the shared bus.</p>
+      </div>
+      <div class="strata">
+        <div class="stratum" style="--edge:linear-gradient(var(--amber),var(--teal))">
+          <div class="lyr">Identity</div>
+          <h3>CLAUDE.md + session</h3>
+          <p>Who am I, what are my rules, and which run is this. A constitution file plus a live session id on the bus.</p>
+        </div>
+        <div class="stratum two">
+          <div class="cols">
+            <div class="cell" style="--edge:var(--amber)">
+              <div class="lyr">Memory · long</div>
+              <h3>mycelium</h3>
+              <p>Associative, cross-session. Facts, decisions, and lessons that connect to each other and strengthen with use.</p>
+            </div>
+            <div class="cell" style="--edge:var(--amber)">
+              <div class="lyr">Memory · short</div>
+              <h3>STM</h3>
+              <p>A fast operational buffer of "how to do X here," injected automatically the moment it's relevant.</p>
+            </div>
+          </div>
+        </div>
+        <div class="stratum" style="--edge:var(--teal)">
+          <div class="lyr">Coordination</div>
+          <h3>slinkd — events · tasks · sessions</h3>
+          <p>The shared bus between agents and services. Publish events, run a task queue, track who's online.</p>
+        </div>
+        <div class="trust-note">
+          <b>Cross-cutting: trust domains.</b> You run a separate bus and memory instance per trust
+          boundary — personal/dev, regulated client work, a shipped product — and never cross them.
+          A deployment discipline, not a feature.
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- THE PIECES -->
+  <section id="pieces">
+    <div class="wrap">
+      <div class="sec-head">
+        <span class="eyebrow">The pieces</span>
+        <h2>Five specimens, one primitive each</h2>
+        <p>Each does one thing. The value is in how they combine — but first, what each one is and why it earns its place.</p>
+      </div>
+      <div class="specimens">
+
+        <div class="specimen">
+          <div class="id">
+            <p class="name">mycelium</p>
+            <span class="prim">context · recall · save · answer</span>
+            <div class="role">Associative long-term memory</div>
+          </div>
+          <div class="body">
+            <p>Stores typed memories — decision, goal, lesson, feedback, reference, fact — and models them
+              like a neural network: connections strengthen through co-access and decay when unused. You don't
+              query a table; you <b>recall</b> a topic and get the associatively-relevant cluster, or <b>answer</b>
+              for a synthesized, cited response.</p>
+            <p class="why"><b>Why:</b> an agent that forgets between sessions re-derives the same facts forever and
+              repeats the same mistakes. This is the experience layer — what worked, what failed, the knowledge
+              that isn't in the code.</p>
+          </div>
+        </div>
+
+        <div class="specimen">
+          <div class="id">
+            <p class="name">STM</p>
+            <span class="prim">hot · warm · auto-inject</span>
+            <div class="role">Operational scratchpad</div>
+          </div>
+          <div class="body">
+            <p>A tiny live buffer of operational lessons — "when you do X on this system, watch out for Y." A
+              pre-tool hook matches your next command against it and injects the relevant lesson <b>before</b> you
+              run it. Hot is always searched; a matching warm lesson gets promoted; it's LRU-ranked so what you
+              actually hit stays near the top.</p>
+            <p class="why"><b>Why:</b> mycelium is the library; STM is the sticky note on the monitor. Some knowledge
+              is too operational and too frequently-needed to pay a recall for — you want it in front of you
+              automatically. Durable lessons still graduate down into mycelium.</p>
+          </div>
+        </div>
+
+        <div class="specimen">
+          <div class="id">
+            <p class="name">slinkd</p>
+            <span class="prim">events · tasks · sessions · watchdog</span>
+            <div class="role">The coordination bus</div>
+          </div>
+          <div class="body">
+            <p><b>Events</b> — a shared nervous system; services and agents publish to channels, anything watches
+              live or queries history. <b>Tasks</b> — a kanban queue with atomic claiming, so the first agent to
+              claim wins and no work is done twice. <b>Sessions</b> — pin each run to a machine so work is
+              attributable. <b>Watchdog</b> — a dead-man's switch when something that should post goes quiet.</p>
+            <p class="why"><b>Why:</b> identity is per-call, not per-connection — the key only authorizes; the
+              agent/session travels in the request body. A shared key or a rotation never breaks attribution,
+              because identity is data.</p>
+          </div>
+        </div>
+
+        <div class="specimen">
+          <div class="id">
+            <p class="name">slinkd-tools</p>
+            <span class="prim">register · heartbeat · end · who</span>
+            <div class="role">Session identity &amp; bootstrap</div>
+          </div>
+          <div class="body">
+            <p>The client-side companion. It gives any agent, on any OS, a session identity on the bus and loads
+              its operating context at startup: a <code>slinkd-session</code> CLI, drop-in client adapters (a Claude
+              Code <code>SessionStart</code>/<code>SessionEnd</code> hook pair), and an agent-neutral
+              <b>session-bootstrap</b> routine — register the session, read <code>CLAUDE.md</code>, inject STM.</p>
+            <p class="why"><b>Why:</b> with the same agent running from several machines at once, "which agent did
+              this" isn't enough — you need "which window on which host," and every new session should come online
+              already knowing its rules.</p>
+          </div>
+        </div>
+
+        <div class="specimen">
+          <div class="id">
+            <p class="name">the identity model</p>
+            <span class="prim">constitution + experience + run</span>
+            <div class="role">How it all fits together</div>
+          </div>
+          <div class="body">
+            <p>Three things make a persistent identity without a persistent process. <b>CLAUDE.md</b> is the
+              constitution — who am I, my rules, my reporting chain. <b>mycelium</b> is the experience — what I've
+              learned. The <b>slinkd session</b> is the run — which machine, right now. Boot a fresh agent in a
+              workspace, it reads its constitution, loads its memory, registers a session — and becomes that
+              identity. Dies after the task; the next boot resumes from memory.</p>
+            <p class="why"><b>Why:</b> workspace + constitution + scoped memory = identity, no daemon required.</p>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- LIFECYCLE -->
+  <section id="lifecycle">
+    <div class="wrap">
+      <div class="sec-head">
+        <span class="eyebrow">A session, start to finish</span>
+        <h2>How the pieces move together</h2>
+        <p>One run, four beats. The last beat is the point: the next session resumes from a checkpoint and
+          memory — never a transcript replay.</p>
+      </div>
+      <div class="flow">
+        <div class="step">
+          <div class="ph">01 · Boot</div>
+          <h3>Become the identity</h3>
+          <ul>
+            <li>Read <code>CLAUDE.md</code> rules</li>
+            <li>mycelium <code>context</code> + recall</li>
+            <li>STM hot lessons injected</li>
+            <li>Register a slinkd session</li>
+          </ul>
+        </div>
+        <div class="step">
+          <div class="ph">02 · Work</div>
+          <h3>Do the thing</h3>
+          <ul>
+            <li>Claim a task (atomic)</li>
+            <li>Publish events as you go</li>
+            <li>Everything stamped with your session</li>
+          </ul>
+        </div>
+        <div class="step">
+          <div class="ph">03 · Wrap</div>
+          <h3>Record &amp; close</h3>
+          <ul>
+            <li>Save durable learnings to mycelium</li>
+            <li>Append operational lessons to STM</li>
+            <li>Write a dense checkpoint</li>
+            <li>End the session</li>
+          </ul>
+        </div>
+        <div class="step resume">
+          <div class="ph">04 · Resume</div>
+          <h3>Next boot picks up</h3>
+          <ul>
+            <li>Reload the checkpoint + memory</li>
+            <li>No transcript to replay</li>
+            <li>Continue exactly where you left off</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- PATTERNS -->
+  <section id="patterns">
+    <div class="wrap">
+      <div class="sec-head">
+        <span class="eyebrow">Composition patterns · a capability ladder</span>
+        <h2>Wire them for the job in front of you</h2>
+        <p>Each rung names the problem, the pieces you add, and what you get. They stack — most real
+          deployments are several at once, and each rung tends to add one more piece than the last.</p>
+      </div>
+      <div class="ladder">
+
+        <div class="rung">
+          <div class="top"><span class="num">01</span><h3>Solo operator hub</h3></div>
+          <dl>
+            <div><dt>Problem</dt><dd>One person, one machine, many side projects — you keep forgetting decisions and re-explaining context to a fresh agent.</dd></div>
+            <div class="wire"><dt>Wire</dt><dd><b>mycelium + STM</b> + one slinkd bus for personal alerts. Checkpoint before every reset.</dd></div>
+            <div><dt>Get</dt><dd>An agent that remembers your projects across sessions and never makes you its lookup table.</dd></div>
+          </dl>
+        </div>
+
+        <div class="rung">
+          <div class="top"><span class="num">02</span><h3>Cross-machine fleet</h3></div>
+          <dl>
+            <div><dt>Problem</dt><dd>The same operator now works from a desktop, a laptop, and several containers — different OSes, all on one bus. You can't tell which window did what.</dd></div>
+            <div class="wire"><dt>Wire</dt><dd>Add <b>slinkd-tools</b> — every session self-registers its host/os via the bootstrap hook.</dd></div>
+            <div><dt>Get</dt><dd>Full attribution. A Linux desktop and a macOS laptop sit side by side in <code>who</code>; every action traces to a real window.</dd></div>
+          </dl>
+        </div>
+
+        <div class="rung">
+          <div class="top"><span class="num">03</span><h3>Isolated trust domains</h3></div>
+          <dl>
+            <div><dt>Problem</dt><dd>The same operator also does regulated client work with audit requirements. That data must never touch personal channels.</dd></div>
+            <div class="wire"><dt>Wire</dt><dd>A <b>completely separate</b> slinkd bus <em>and</em> mycelium instance, with a control layer keeping them from being active at once.</dd></div>
+            <div><dt>Get</dt><dd>Hard isolation. Client memory lives behind its own boundary; a dev session literally cannot reach it.</dd></div>
+          </dl>
+        </div>
+
+        <div class="rung">
+          <div class="top"><span class="num">04</span><h3>Autonomous task workers</h3></div>
+          <dl>
+            <div><dt>Problem</dt><dd>You want an agent to pick work off a queue and run it to completion without hand-holding.</dd></div>
+            <div class="wire"><dt>Wire</dt><dd>slinkd <b>tasks</b> as the queue + a harness exposing mycelium and slinkd as leaf tools. Discover → claim → work → save → review.</dd></div>
+            <div><dt>Get</dt><dd>An agent in the work queue — claim, execute, report — results captured in memory, progress visible on the board.</dd></div>
+          </dl>
+        </div>
+
+        <div class="rung">
+          <div class="top"><span class="num">05</span><h3>Always-on bot fleet</h3></div>
+          <dl>
+            <div><dt>Problem</dt><dd>Trading, game, and monitoring bots run 24/7 and fail silently in logs nobody reads.</dd></div>
+            <div class="wire"><dt>Wire</dt><dd>Each bot publishes <b>events</b> to its channel; a <b>watchdog</b> fires if one goes quiet; a bridge forwards alerts to chat.</dd></div>
+            <div><dt>Get</dt><dd>The bots surface their own health. Silence becomes an alert instead of a discovery three days later.</dd></div>
+          </dl>
+        </div>
+
+        <div class="rung">
+          <div class="top"><span class="num">06</span><h3>Specialized domain packs</h3></div>
+          <dl>
+            <div><dt>Problem</dt><dd>A whole domain of work — a workflow with its own tools, prompts, and playbook — keeps getting rebuilt per agent.</dd></div>
+            <div class="wire"><dt>Wire</dt><dd>Bundle the tools + LLM workflow + seed knowledge into a portable pack a workspace loads on demand, scoped to its trust domain.</dd></div>
+            <div><dt>Get</dt><dd>Capability you ship rather than re-implement — the tools and the playbook travel together.</dd></div>
+          </dl>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- START -->
+  <section id="start" class="start">
+    <div class="wrap">
+      <div class="sec-head">
+        <span class="eyebrow">Putting it together</span>
+        <h2>Where to begin</h2>
+      </div>
+      <p>Start with <b>memory</b> — mycelium pays off on session two. Add <b>slinkd</b> the moment a second
+        agent, machine, or service needs to coordinate. Add <b>slinkd-tools</b> once more than one machine is on
+        the bus. And split a new <b>trust domain</b> the moment data sensitivity demands it — that split is cheap
+        up front and painful to retrofit.</p>
+      <div class="repos">
+        <a class="repo" href="https://github.com/constant-itis/mycelium-memory">
+          <div class="rn">mycelium</div>
+          <div class="rp">constant-itis/mycelium-memory</div>
+          <div class="rd">Associative long-term memory.</div>
+        </a>
+        <a class="repo" href="https://github.com/constant-itis/slinkd">
+          <div class="rn">slinkd</div>
+          <div class="rp">constant-itis/slinkd</div>
+          <div class="rd">The coordination bus — events, tasks, sessions.</div>
+        </a>
+        <a class="repo" href="https://github.com/constant-itis/slinkd-tools">
+          <div class="rn">slinkd-tools</div>
+          <div class="rp">constant-itis/slinkd-tools</div>
+          <div class="rd">Session identity &amp; bootstrap.</div>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="wrap">
+      All three are MCP-/HTTP-compatible and provider-neutral — the same pieces work from Claude Code, Codex,
+      Hermes, a cron job, or a shell. <span class="mono">Configuration is environment-only; nothing hardcoded, no keys in the repos.</span>
+    </div>
+  </footer>
+</main>
+
+<script>
+  (function(){
+    var c=document.getElementById('net'); if(!c) return;
+    var x=c.getContext('2d'), W,H,DPR,nodes,raf,reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
+    function size(){
+      DPR=Math.min(window.devicePixelRatio||1,2);
+      W=c.clientWidth; H=c.clientHeight;
+      c.width=W*DPR; c.height=H*DPR; x.setTransform(DPR,0,0,DPR,0,0);
+    }
+    function seed(){
+      var n=Math.max(26,Math.round(W*H/26000)); nodes=[];
+      for(var i=0;i<n;i++){
+        nodes.push({x:Math.random()*W,y:Math.random()*H,
+          vx:(Math.random()-.5)*0.12,vy:(Math.random()-.5)*0.12,
+          r:Math.random()*1.6+0.7,
+          hot:Math.random()<0.14});
+      }
+    }
+    function draw(){
+      x.clearRect(0,0,W,H);
+      for(var i=0;i<nodes.length;i++){
+        var a=nodes[i];
+        for(var j=i+1;j<nodes.length;j++){
+          var b=nodes[j], dx=a.x-b.x, dy=a.y-b.y, d=dx*dx+dy*dy;
+          if(d<20000){
+            var o=(1-d/20000)*0.5;
+            x.strokeStyle='rgba(120,150,135,'+o.toFixed(3)+')';
+            x.lineWidth=0.6; x.beginPath(); x.moveTo(a.x,a.y); x.lineTo(b.x,b.y); x.stroke();
+          }
+        }
+      }
+      for(var k=0;k<nodes.length;k++){
+        var p=nodes[k];
+        x.beginPath(); x.arc(p.x,p.y,p.r,0,6.2832);
+        x.fillStyle=p.hot?'rgba(227,169,78,0.9)':'rgba(92,201,172,0.55)';
+        if(p.hot){x.shadowColor='rgba(227,169,78,0.8)';x.shadowBlur=8;} else {x.shadowBlur=0;}
+        x.fill();
+      }
+      x.shadowBlur=0;
+    }
+    function step(){
+      for(var i=0;i<nodes.length;i++){
+        var p=nodes[i]; p.x+=p.vx; p.y+=p.vy;
+        if(p.x<0||p.x>W)p.vx*=-1; if(p.y<0||p.y>H)p.vy*=-1;
+      }
+      draw(); raf=requestAnimationFrame(step);
+    }
+    function boot(){ size(); seed(); draw(); if(!reduce){ cancelAnimationFrame(raf); raf=requestAnimationFrame(step); } }
+    var t; window.addEventListener('resize',function(){clearTimeout(t);t=setTimeout(boot,180);});
+    boot();
+  })();
+</script>
+</body>
+</html>
