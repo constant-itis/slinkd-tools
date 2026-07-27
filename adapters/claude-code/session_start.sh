@@ -34,13 +34,22 @@ STM=""
 STM_FILE="$HOME/.claude/short-term-memory/stm.json"
 if [ -f "$STM_FILE" ]; then
   STM="$(python3 - "$STM_FILE" <<'PY' 2>/dev/null
-import json, sys
+import json, os, sys
+# Cap the injection so a large hot tier doesn't flood context every session.
+# Override with SLINKD_STM_LIMIT (max lessons) / SLINKD_STM_MAXLEN (chars each);
+# set SLINKD_STM_LIMIT=0 to disable STM injection entirely.
 try:
     d = json.load(open(sys.argv[1]))
     hot = d.get("hot", [])
-    if hot:
+    limit = int(os.environ.get("SLINKD_STM_LIMIT", "6"))
+    maxlen = int(os.environ.get("SLINKD_STM_MAXLEN", "200"))
+    if hot and limit > 0:
         out = ["STM (hot lessons):"]
-        out += [f"- [{h.get('domain','')}] {h.get('lesson','')}" for h in hot]
+        for h in hot[:limit]:
+            lesson = h.get("lesson", "")
+            if len(lesson) > maxlen:
+                lesson = lesson[:maxlen].rstrip() + "…"
+            out.append(f"- [{h.get('domain','')}] {lesson}")
         print("\n".join(out))
 except Exception:
     pass
