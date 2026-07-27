@@ -9,3 +9,6 @@ credentials.*
 # python
 __pycache__/
 *.pyc
+
+# local artifact build scratch (published to claude.ai, not shipped in-repo)
+scratch-artifact/
