@@ -12,8 +12,8 @@ a plain shell) is irrelevant to the bus.
 New here? The **[ecosystem field guide](./GUIDE.md)** explains how mycelium, slinkd,
 and slinkd-tools fit together — the mental model, each piece, the session lifecycle,
 and six composition patterns from a solo hub to isolated trust domains. There's also
-a self-contained **[visual field guide](./docs/field-guide.html)** — open it in a
-browser, or [view it rendered](https://htmlpreview.github.io/?https://github.com/constant-itis/slinkd-tools/blob/main/docs/field-guide.html).
+a self-contained **[visual field guide](https://constant-itis.github.io/slinkd-tools/)**
+([source](./docs/field-guide.html)).
 
 ## What's here
 
